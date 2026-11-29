@@ -29,7 +29,7 @@ class NobaxApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Nobax AI',
+      title: 'Nobax',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
@@ -67,6 +67,10 @@ class _ServerGateState extends State<ServerGate> {
   String _parse(String v) {
     v = v.trim();
     if (v.toUpperCase().startsWith('NBX.')) {
+      final c = v.substring(4).trim();
+      if (!c.startsWith('aHR0') && RegExp(r'^[A-Za-z0-9-]{6,}$').hasMatch(c)) {
+        return 'https://${c.toLowerCase()}.trycloudflare.com';
+      }
       try {
         v = utf8.decode(base64Url.decode(base64Url.normalize(v.substring(4))));
       } catch (_) {
@@ -117,7 +121,7 @@ class _ServerGateState extends State<ServerGate> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Nobax AI',
+                const Text('Nobax',
                     style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 Text(_status, textAlign: TextAlign.center),
@@ -125,7 +129,7 @@ class _ServerGateState extends State<ServerGate> {
                 if (_url != null)
                   FilledButton(
                     onPressed: () => _open(_url!),
-                    child: const Text('Buka Nobax AI'),
+                    child: const Text('Buka Nobax'),
                   ),
                 const SizedBox(height: 16),
                 TextField(

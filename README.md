@@ -1,4 +1,4 @@
-# Nobax AI - Flutter (build otomatis lewat GitHub Actions)
+# Nobax - Flutter (build otomatis lewat GitHub Actions)
 
 Workflow ada di `.github/workflows/build.yml` (folder tersembunyi `.github`, jangan terlewat saat upload).
 
@@ -7,8 +7,8 @@ Workflow ada di `.github/workflows/build.yml` (folder tersembunyi `.github`, jan
 2. Buat token: GitHub > Settings > Developer settings > Personal access tokens (classic)
    > centang `repo` dan `workflow`.
 3. Di Termux:  `cd ~/ppek_flutter && bash push_github.sh`  (isi username, repo, token)
-4. Buka tab **Actions** di repo: harus ada workflow "Build Nobax AI". Build jalan otomatis
-   setiap push ke `main`. Hasil: tab **Releases** (nobax-ai.apk, .aab, dll) dan Artifacts.
+4. Buka tab **Actions** di repo: harus ada workflow "Build Nobax". Build jalan otomatis
+   setiap push ke `main`. Hasil: tab **Releases** (nobax.apk, .aab, dll) dan Artifacts.
 
 ## Opsional
 - `CONFIG_URL`: Settings > Secrets and variables > Actions > Variables (link raw server.json).

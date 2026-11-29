@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -65,28 +65,25 @@ class _NobaxWebViewState extends State<NobaxWebView> {
 
   Future<List<String>> _pickFiles(FileSelectorParams params) async {
     try {
-      final types = params.acceptTypes
+      final mimes = params.acceptTypes
           .expand((e) => e.split(','))
           .map((e) => e.trim().toLowerCase())
-          .where((e) => e.isNotEmpty)
+          .where((e) => e.contains('/'))
           .toList();
-      var t = FileType.any;
-      if (types.isNotEmpty && types.every((e) => e.startsWith('video/'))) {
-        t = FileType.video;
-      } else if (types.isNotEmpty && types.every((e) => e.startsWith('image/'))) {
-        t = FileType.image;
-      } else if (types.isNotEmpty &&
-          types.every((e) => e.startsWith('image/') || e.startsWith('video/'))) {
-        t = FileType.media;
+      final groups = mimes.isEmpty
+          ? <XTypeGroup>[]
+          : <XTypeGroup>[XTypeGroup(label: 'files', mimeTypes: mimes)];
+      List<XFile> files;
+      if (params.mode == FileSelectorMode.openMultiple) {
+        files = await openFiles(acceptedTypeGroups: groups);
+      } else {
+        final f = await openFile(acceptedTypeGroups: groups);
+        files = f == null ? <XFile>[] : <XFile>[f];
       }
-      final res = await FilePicker.platform.pickFiles(
-        type: t,
-        allowMultiple: params.mode == FileSelectorMode.openMultiple,
-      );
-      if (res == null) return <String>[];
-      return res.files
-          .where((f) => f.path != null)
-          .map((f) => Uri.file(f.path!).toString())
+      return files
+          .map((f) => (f.path.startsWith('content://') || f.path.startsWith('file://'))
+              ? f.path
+              : Uri.file(f.path).toString())
           .toList();
     } catch (_) {
       return <String>[];
