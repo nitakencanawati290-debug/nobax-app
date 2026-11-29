@@ -8,6 +8,31 @@ if [ -f android/app/src/main/AndroidManifest.xml ]; then
   done
   sed -i 's#android:label="[^"]*"#android:label="Nobax AI"#' $M
 fi
+
+# Matikan lintVital (bug lint pada plugin WebView di build release)
+if [ -f android/build.gradle.kts ]; then
+  cat >> android/build.gradle.kts <<'KTS'
+
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital") || name.startsWith("lintAnalyze")) {
+            enabled = false
+        }
+    }
+}
+KTS
+elif [ -f android/build.gradle ]; then
+  cat >> android/build.gradle <<'GRV'
+
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith('lintVital') || name.startsWith('lintAnalyze')) {
+            enabled = false
+        }
+    }
+}
+GRV
+fi
 if [ -f ios/Runner/Info.plist ]; then
   I=ios/Runner/Info.plist
   add(){ /usr/libexec/PlistBuddy -c "Add :$1 string $2" $I 2>/dev/null || true; }
