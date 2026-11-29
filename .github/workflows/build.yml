@@ -1,0 +1,145 @@
+name: Build Nobax AI (semua platform + rilis otomatis)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CONFIG_URL: ${{ vars.CONFIG_URL }}   # opsional: Settings > Secrets and variables > Actions > Variables
+
+jobs:
+  android:
+    name: Android (Gradle release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - run: flutter create --platforms=android --project-name nobax_ai --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: bash tool/patch_platforms.sh
+      - run: flutter pub get
+      - name: Build APK release (Gradle)
+        run: flutter build apk --release --dart-define=CONFIG_URL=$CONFIG_URL
+      - name: Build AAB release (Gradle)
+        run: flutter build appbundle --release --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: cp build/app/outputs/flutter-apk/app-release.apk nobax-ai.apk && cp build/app/outputs/bundle/release/app-release.aab nobax-ai.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            nobax-ai.apk
+            nobax-ai.aab
+
+  ios:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=ios --project-name nobax_ai --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: bash tool/patch_platforms.sh
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: |
+          mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr nobax-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: nobax-ios-unsigned.ipa }
+
+  web:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=web --project-name nobax_ai --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: flutter pub get
+      - run: flutter build web --release --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: cd build/web && zip -qr ../../nobax-web.zip .
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: nobax-web.zip }
+
+  windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=windows --project-name nobax_ai --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml
+        continue-on-error: true
+      - run: flutter pub get
+      - run: flutter build windows --release --dart-define=CONFIG_URL=${{ env.CONFIG_URL }}
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath nobax-windows.zip
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: nobax-windows.zip }
+
+  linux:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=linux --project-name nobax_ai --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: flutter pub get
+      - run: flutter build linux --release --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: cd build/linux/x64/release/bundle && zip -qr $GITHUB_WORKSPACE/nobax-linux.zip .
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: nobax-linux.zip }
+
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=macos --project-name nobax_ai --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: bash tool/patch_platforms.sh
+      - run: flutter pub get
+      - run: flutter build macos --release --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: cd build/macos/Build/Products/Release && zip -qr $GITHUB_WORKSPACE/nobax-macos.zip *.app
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: nobax-macos.zip }
+
+  release:
+    name: Rilis otomatis (GitHub Release)
+    if: ${{ always() && github.event_name != 'pull_request' && needs.android.result == 'success' }}
+    needs: [android, ios, web, windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - run: find out -type f
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: Nobax AI ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build #{0}', github.run_number) }}
+          generate_release_notes: true
+          files: out/**/*

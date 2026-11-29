@@ -1,0 +1,24 @@
+name: nobax_ai
+description: Nobax AI - pembungkus Flutter untuk aplikasi chat Nobax.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  webview_flutter: ^4.10.0
+  webview_flutter_android: ^4.2.0
+  permission_handler: ^11.3.1
+  url_launcher: ^6.3.0
+  http: ^1.2.0
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/nobax.html

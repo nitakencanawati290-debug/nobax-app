@@ -1,0 +1,87 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+
+/// Origin tetap supaya localStorage (login) tidak hilang walau link server berubah.
+const _origin = 'https://app.nobax.local/';
+
+class NobaxWebView extends StatefulWidget {
+  final String configUrl;
+  const NobaxWebView({super.key, required this.configUrl});
+
+  @override
+  State<NobaxWebView> createState() => _NobaxWebViewState();
+}
+
+class _NobaxWebViewState extends State<NobaxWebView> {
+  WebViewController? _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    try {
+      await [Permission.camera, Permission.microphone, Permission.notification]
+          .request();
+    } catch (_) {}
+    var html = await rootBundle.loadString('assets/nobax.html');
+    html = html.replaceAll('__NBX_CONFIG__', widget.configUrl);
+
+    final c = WebViewController(
+      onPermissionRequest: (request) => request.grant(),
+    )
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..addJavaScriptChannel('NobaxExit',
+          onMessageReceived: (_) => SystemNavigator.pop())
+      ..setNavigationDelegate(NavigationDelegate(
+        onNavigationRequest: (req) {
+          final u = req.url;
+          if (u.startsWith(_origin) || u.startsWith('about:') || u.startsWith('data:')) {
+            return NavigationDecision.navigate;
+          }
+          // tautan luar & unduhan dibuka di browser
+          launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication);
+          return NavigationDecision.prevent;
+        },
+      ));
+
+    final p = c.platform;
+    if (p is AndroidWebViewController) {
+      await p.setMediaPlaybackRequiresUserGesture(false);
+    }
+    await c.loadHtmlString(html, baseUrl: _origin);
+    if (mounted) setState(() => _c = c);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _c;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final w = _c;
+        if (w != null && await w.canGoBack()) {
+          await w.goBack();
+        } else {
+          SystemNavigator.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: c == null
+              ? const Center(child: CircularProgressIndicator())
+              : WebViewWidget(controller: c),
+        ),
+      ),
+    );
+  }
+}
