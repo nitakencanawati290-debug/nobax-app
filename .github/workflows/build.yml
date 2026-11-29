@@ -139,7 +139,7 @@ jobs:
       - run: find out -type f
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
-          name: Nobax AI ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build #{0}', github.run_number) }}
+          tag_name: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}"
+          name: "Nobax AI ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}"
           generate_release_notes: true
           files: out/**/*
