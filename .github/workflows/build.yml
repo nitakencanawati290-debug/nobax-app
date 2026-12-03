@@ -1,0 +1,278 @@
+name: Build Nobax (semua platform + rilis otomatis)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: 'Nama aplikasi'
+        type: string
+        default: 'Nobax'
+      build_id:
+        description: 'ID build (diisi otomatis oleh aplikasi)'
+        type: string
+        default: ''
+
+run-name: ${{ inputs.build_id != '' && format('Flutter {0}', inputs.build_id) || github.workflow }}
+
+permissions:
+  contents: write
+
+env:
+  CONFIG_URL: ${{ vars.CONFIG_URL }}
+  APP_NAME: ${{ inputs.app_name }}
+  BUILD_ID: ${{ inputs.build_id }}   # opsional: Settings > Secrets and variables > Actions > Variables
+
+jobs:
+  android:
+    name: Android (Gradle release, notifikasi native)
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil file unggahan sendiri
+        if: ${{ env.BUILD_ID != '' }}
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: uploads
+          path: uploads
+      - name: Terapkan ikon / HTML sendiri
+        run: bash tool/custom.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - run: flutter create --platforms=android --project-name nobax --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: bash tool/patch_platforms.sh
+      - run: flutter pub get
+      - name: Ikon aplikasi
+        run: dart run flutter_launcher_icons -f tool/icons/android.yaml
+        continue-on-error: true
+      - name: Build APK release (Gradle, ulangi bila Maven 429)
+        run: |
+          for i in 1 2 3; do
+            flutter build apk --release --dart-define=CONFIG_URL=$CONFIG_URL && break
+            echo "Percobaan $i gagal, ulangi 60 detik lagi..."; sleep 60
+            [ "$i" = 3 ] && exit 1
+          done
+      - run: cp build/app/outputs/flutter-apk/app-release.apk nobax.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            nobax.apk
+
+  android-lite:
+    name: Android lite (tanpa notifikasi native)
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil file unggahan sendiri
+        if: ${{ env.BUILD_ID != '' }}
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: uploads
+          path: uploads
+      - name: Terapkan ikon / HTML sendiri
+        run: bash tool/custom.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - run: flutter create --platforms=android --project-name nobax --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: cp lib/notify_stub.dart lib/notify_mobile.dart && flutter pub remove flutter_background_service flutter_local_notifications shared_preferences
+      - run: NOTIF=0 bash tool/patch_platforms.sh
+      - run: flutter pub get
+      - name: Ikon aplikasi
+        run: dart run flutter_launcher_icons -f tool/icons/android.yaml
+        continue-on-error: true
+      - name: Build APK release (Gradle, ulangi bila Maven 429)
+        run: |
+          for i in 1 2 3; do
+            flutter build apk --release --dart-define=CONFIG_URL=$CONFIG_URL && break
+            echo "Percobaan $i gagal, ulangi 60 detik lagi..."; sleep 60
+            [ "$i" = 3 ] && exit 1
+          done
+      - run: cp build/app/outputs/flutter-apk/app-release.apk nobax-lite.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-lite
+          path: |
+            nobax-lite.apk
+
+  ios:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil file unggahan sendiri
+        if: ${{ env.BUILD_ID != '' }}
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: uploads
+          path: uploads
+      - name: Terapkan ikon / HTML sendiri
+        run: bash tool/custom.sh
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=ios --project-name nobax --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: bash tool/patch_platforms.sh
+      - run: flutter pub get
+      - name: Ikon aplikasi
+        run: dart run flutter_launcher_icons -f tool/icons/ios.yaml
+        continue-on-error: true
+      - run: flutter build ios --release --no-codesign --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: |
+          mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr nobax-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: nobax-ios-unsigned.ipa }
+
+  web:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil file unggahan sendiri
+        if: ${{ env.BUILD_ID != '' }}
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: uploads
+          path: uploads
+      - name: Terapkan ikon / HTML sendiri
+        run: bash tool/custom.sh
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=web --project-name nobax --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: flutter pub get
+      - name: Ikon aplikasi
+        run: dart run flutter_launcher_icons -f tool/icons/web.yaml
+        continue-on-error: true
+      - run: flutter build web --release --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: cd build/web && zip -qr ../../nobax-web.zip .
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: nobax-web.zip }
+
+  windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil file unggahan sendiri
+        if: ${{ env.BUILD_ID != '' }}
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: uploads
+          path: uploads
+      - name: Terapkan ikon / HTML sendiri
+        run: bash tool/custom.sh
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=windows --project-name nobax --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml
+        continue-on-error: true
+      - run: flutter pub get
+      - name: Ikon aplikasi
+        run: dart run flutter_launcher_icons -f tool/icons/windows.yaml
+        continue-on-error: true
+      - run: flutter build windows --release --dart-define=CONFIG_URL=${{ env.CONFIG_URL }}
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath nobax-windows.zip
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: nobax-windows.zip }
+
+  linux:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil file unggahan sendiri
+        if: ${{ env.BUILD_ID != '' }}
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: uploads
+          path: uploads
+      - name: Terapkan ikon / HTML sendiri
+        run: bash tool/custom.sh
+      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=linux --project-name nobax --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: flutter pub get
+      - run: flutter build linux --release --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: cd build/linux/x64/release/bundle && zip -qr $GITHUB_WORKSPACE/nobax-linux.zip .
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: nobax-linux.zip }
+
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil file unggahan sendiri
+        if: ${{ env.BUILD_ID != '' }}
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: uploads
+          path: uploads
+      - name: Terapkan ikon / HTML sendiri
+        run: bash tool/custom.sh
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create --platforms=macos --project-name nobax --org app.nobax .
+      - run: git checkout -- lib pubspec.yaml || true
+      - run: bash tool/patch_platforms.sh
+      - run: flutter pub get
+      - name: Ikon aplikasi
+        run: dart run flutter_launcher_icons -f tool/icons/macos.yaml
+        continue-on-error: true
+      - run: flutter build macos --release --dart-define=CONFIG_URL=$CONFIG_URL
+      - run: cd build/macos/Build/Products/Release && zip -qr $GITHUB_WORKSPACE/nobax-macos.zip *.app
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: nobax-macos.zip }
+
+  release:
+    name: Rilis otomatis (GitHub Release)
+    if: ${{ always() && github.event_name != 'pull_request' && (needs.android.result == 'success' || needs.android-lite.result == 'success') }}
+    needs: [android, android-lite, ios, web, windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - run: find out -type f
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (inputs.build_id != '' && format('b-{0}', inputs.build_id) || format('build-{0}', github.run_number)) }}"
+          name: "${{ inputs.app_name != '' && inputs.app_name || 'Nobax' }} ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (inputs.build_id != '' && format('b-{0}', inputs.build_id) || format('build-{0}', github.run_number)) }}"
+          generate_release_notes: true
+          files: out/**/*
