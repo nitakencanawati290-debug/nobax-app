@@ -135,7 +135,7 @@ class _ServerGateState extends State<ServerGate> {
                 TextField(
                   controller: _input,
                   decoration: const InputDecoration(
-                    hintText: 'https://xxxx.trycloudflare.com atau NBX.xxxx',
+                    hintText: 'https://xxxx atau NBX.xxxx',
                     border: OutlineInputBorder(),
                   ),
                 ),
